@@ -2810,7 +2810,7 @@ function joinDD(){
  if(z.ph==='ans'&&z.you&&z.adur){const end=Date.now()+z.adur*1000,tot=z.adur*1000;const tick=()=>{const f=$('#tfill');if(!f){clearInterval(C.tm);return}const left=Math.max(0,end-Date.now());f.style.width=Math.min(100,left/tot*100)+'%'};tick();C.tm=setInterval(tick,250)}}
 
 // ---------- student side
-const C={code:'',cols:null,peer:null,conn:null,pid:'',name:'',view:'name',link:'ok',cur:null,res:null,score:0,rank:0,n:0,tm:null,retry:null,ct:null,top:null,msg:''};
+const C={dg:{b:0,h:0,l:0,err:''},code:'',cols:null,peer:null,conn:null,pid:'',name:'',view:'name',link:'ok',cur:null,res:null,score:0,rank:0,n:0,tm:null,retry:null,ct:null,top:null,msg:''};
 function joinStop(){clearTimeout(C.retry);clearTimeout(C.ct);clearInterval(C.tm);if(C.peer){try{C.peer.destroy()}catch(e){}}C.peer=null;C.conn=null}
 function joinStart(){
  const code=location.hash.slice(6);
@@ -2823,14 +2823,15 @@ function joinConnect(){
  if(C.peer){try{C.peer.destroy()}catch(e){}}
  const peer=C.peer=new Peer(pcfg());let gotWelcome=false;
  const fail=()=>{if(C.peer!==peer)return;C.link='retry';try{peer.destroy()}catch(e){}clearTimeout(C.retry);C.retry=setTimeout(joinConnect,3000);if(C.view==='connecting')joinView(true);else joinView()};
- peer.on('open',()=>{
+ peer.on('open',()=>{C.dg.b=1;C.dg.h=0;C.dg.l=0;C.dg.err='';if(C.view==='connecting')joinView();
   const conn=C.conn=peer.connect(HOSTPFX+C.code,{reliable:true});
-  conn.on('open',()=>conn.send({t:'hello',pid:C.pid,name:C.name}));
-  conn.on('data',d=>{gotWelcome=true;clearTimeout(C.ct);joinMsg(d)});
+  conn.on('open',()=>{C.dg.h=1;if(C.view==='connecting')joinView();conn.send({t:'hello',pid:C.pid,name:C.name})});
+  conn.on('data',d=>{gotWelcome=true;C.dg.l=1;clearTimeout(C.ct);joinMsg(d)});
   conn.on('close',()=>{if(C.view!=='full'&&C.view!=='end')fail()});conn.on('error',fail)});
- peer.on('error',e=>{if(C.peer===peer)fail()});
+ peer.on('error',e=>{if(C.peer!==peer)return;const ty=(e&&e.type)||'error';C.dg.err=ty;if(ty==='peer-unavailable'){C.dg.b=1;C.dg.h=-1}else C.dg.b=-1;fail()});
  peer.on('disconnected',()=>{});
- C.ct=setTimeout(()=>{if(!gotWelcome){C.msg='slow';if(C.view==='connecting')joinView()}},12000)}
+ C.ct=setTimeout(()=>{if(!gotWelcome){if(C.dg.b===1&&C.dg.h!==-1)C.dg.l=-1;C.msg='slow';if(C.view==='connecting')joinView()}},12000)}
+function dgHTML(){const d=C.dg,m=x=>x===1?'✅':x===-1?'❌':'⏳';return'<ul style="list-style:none;padding:0;text-align:left;display:inline-block;margin:6px 0;font-size:1.05rem"><li>'+m(d.b)+' '+L('Reached the connection service','Llegó al servicio de conexión',true)+'</li><li>'+m(d.h)+' '+L('Found your teacher’s game','Encontró el juego de tu maestro',true)+'</li><li>'+m(d.l)+' '+L('Connected to your teacher','Conectado con tu maestro',true)+'</li></ul>'+(d.err?'<p class="note">code: '+esc(d.err)+'</p>':'')}
 function jset(v){C.view=v;joinView()}
 function joinMsg(d){
  if(!d||typeof d!=='object')return;
@@ -2853,7 +2854,7 @@ function joinView(){
   const go=()=>{const n=$('#nm').value.trim();if(!n){$('#nm').focus();return}C.name=n.slice(0,24);sset('u3jep-name',C.name);C.view='connecting';C.link='ok';joinView();joinConnect()};
   $('#jn').addEventListener('click',go);$('#nm').addEventListener('keydown',e=>{if(e.key==='Enter')go()});return}
  if(C.view==='connecting'){
-  app.innerHTML=topbar('','')+'<div class="card" style="text-align:center"><h2>'+L('Connecting to the game…','Conectando al juego…',true)+'</h2><p class="note">'+(C.msg==='slow'?L('Still trying. Make sure you are on the school Wi-Fi and that the teacher has opened the lobby (game code '+C.code+').','Sigue intentando. Verifica que estés en el Wi-Fi de la escuela y que el maestro abrió la sala (código '+C.code+').'):L('One moment.','Un momento.'))+'</p><div class="actions"><button class="btn alt" id="cn">'+L('Change name','Cambiar nombre',true)+'</button></div></div>';
+  app.innerHTML=topbar('','')+'<div class="card" style="text-align:center"><h2>'+L('Connecting to the game…','Conectando al juego…',true)+'</h2><p class="note">'+(C.msg==='slow'?L('Still trying. Make sure you are on the school Wi-Fi and that the teacher has opened the lobby (game code '+C.code+').','Sigue intentando. Verifica que estés en el Wi-Fi de la escuela y que el maestro abrió la sala (código '+C.code+').'):L('One moment.','Un momento.'))+'</p>'+dgHTML()+'<div class="actions"><button class="btn alt" id="cn">'+L('Change name','Cambiar nombre',true)+'</button></div></div>';
   $('#cn').addEventListener('click',()=>{joinStop();C.code='';sset('u3jep-joined','');C.view='name';joinStart()});return}
  if(C.view==='full'){app.innerHTML=topbar('','')+'<div class="card"><h2>'+L('This game is full','Este juego está lleno',true)+'</h2><p>'+L('Ask your teacher for help.','Pide ayuda a tu maestro.')+'</p></div>';return}
  if(C.view==='wait'){app.innerHTML=joinTop()+'<div class="card" style="text-align:center">'+statBar()+'<h2>'+L('You’re in!','¡Estás dentro!',true)+'</h2><p style="font-size:1.2rem">'+L('Watch the board. When your teacher picks a question, it will appear here.','Mira el tablero. Cuando tu maestro elija una pregunta, aparecerá aquí.')+'</p></div>';return}
